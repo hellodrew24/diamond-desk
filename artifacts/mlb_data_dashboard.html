@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MLB Data Dashboard – Live Ingestion</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --card: #141c2e;
+      --border: #1e2a42;
+      --text: #e8eef7;
+      --muted: #8b9bb4;
+      --accent: #3b82f6;
+      --accent2: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 1.25rem 1.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      align-items: center;
+      justify-content: space-between;
+    }
+    h1 { font-size: 1.4rem; font-weight: 700; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 0.85rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
+    input[type="date"], select {
+      background: var(--card);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.5rem 0.75rem;
+      border-radius: 8px;
+      font-size: 0.9rem;
+    }
+    button {
+      background: var(--accent);
+      color: white;
+      border: none;
+      padding: 0.55rem 1.1rem;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      transition: filter 0.15s, transform 0.1s;
+    }
+    button:hover { filter: brightness(1.12); }
+    button:active { transform: scale(0.98); }
+    button.secondary { background: #334155; }
+    button.success { background: var(--accent2); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    main { padding: 1.25rem 1.5rem 3rem; max-width: 1400px; margin: 0 auto; }
+    .status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .status-bar .dot {
+      display: inline-block;
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      margin-right: 6px;
+    }
+    .dot.green { background: var(--accent2); }
+    .dot.yellow { background: var(--warning); }
+    .dot.red { background: var(--danger); }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.25rem;
+    }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .card-header {
+      padding: 0.9rem 1.1rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 600;
+    }
+    .card-body { padding: 0.75rem 1.1rem 1.1rem; overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+    }
+    th {
+      text-align: left;
+      color: var(--muted);
+      font-weight: 500;
+      padding: 0.45rem 0.4rem;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    td {
+      padding: 0.45rem 0.4rem;
+      border-bottom: 1px solid rgba(30,42,66,0.6);
+    }
+    tr:hover td { background: rgba(59,130,246,0.06); }
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+    .badge.scheduled { background: #1e3a5f; color: #93c5fd; }
+    .badge.live { background: #14532d; color: #86efac; }
+    .badge.final { background: #3f3f46; color: #d4d4d8; }
+    .prob { font-weight: 600; color: #93c5fd; }
+    .chart-wrap { position: relative; height: 240px; }
+    .full-width { grid-column: 1 / -1; }
+    .empty { color: var(--muted); padding: 1.5rem; text-align: center; }
+    .spinner {
+      display: inline-block;
+      width: 16px; height: 16px;
+      border: 2px solid rgba(255,255,255,0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    footer {
+      text-align: center;
+      padding: 1.5rem;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>⚾ MLB Live Data Dashboard</h1>
+      <div class="subtitle">Browser-based ingestion • MLB Stats API • feeds the betting model</div>
+    </div>
+    <div class="controls">
+      <input type="date" id="datePicker" />
+      <button id="btnSchedule" onclick="loadSchedule()">Load Schedule</button>
+      <button id="btnHitters" class="secondary" onclick="loadHitters()">Top Hitters</button>
+      <button id="btnPitchers" class="secondary" onclick="loadPitchers()">Top Pitchers</button>
+      <button id="btnAll" class="success" onclick="loadAll()">Refresh All</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="status-bar" id="statusBar">
+      <span><span class="dot yellow"></span> Ready – pick a date and click Refresh All</span>
+    </div>
+
+    <div class="grid">
+      <!-- Schedule -->
+      <div class="card full-width">
+        <div class="card-header">
+          <span>Today’s Schedule & Probable Pitchers</span>
+          <span id="schedCount" class="subtitle"></span>
+        </div>
+        <div class="card-body" id="scheduleBody">
+          <div class="empty">Click “Load Schedule” or “Refresh All”</div>
+        </div>
+      </div>
+
+      <!-- Hitters -->
+      <div class="card">
+        <div class="card-header">
+          <span>Top Hitters (by OPS)</span>
+          <span id="hitCount" class="subtitle"></span>
+        </div>
+        <div class="card-body" id="hittersBody">
+          <div class="empty">Click “Top Hitters”</div>
+        </div>
+      </div>
+
+      <!-- Pitchers -->
+      <div class="card">
+        <div class="card-header">
+          <span>Top Pitchers (by ERA, min ~20 IP)</span>
+          <span id="pitCount" class="subtitle"></span>
+        </div>
+        <div class="card-body" id="pitchersBody">
+          <div class="empty">Click “Top Pitchers”</div>
+        </div>
+      </div>
+
+      <!-- Simple chart -->
+      <div class="card full-width">
+        <div class="card-header">OPS Leaders Snapshot</div>
+        <div class="card-body">
+          <div class="chart-wrap">
+            <canvas id="opsChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    Data from the public <a href="https://statsapi.mlb.com" target="_blank">MLB Stats API</a>.
+    For research / model prototyping only. Not affiliated with MLB.
+  </footer>
+
+  <script>
+    const BASE = 'https://statsapi.mlb.com/api/v1';
+    let opsChart = null;
+
+    // Set default date to today (UTC-aware-ish)
+    (function initDate() {
+      const d = new Date();
+      const iso = d.toISOString().slice(0, 10);
+      document.getElementById('datePicker').value = iso;
+    })();
+
+    function setStatus(msg, type = 'yellow') {
+      const el = document.getElementById('statusBar');
+      el.innerHTML = `<span><span class="dot ${type}"></span>${msg}</span>`;
+    }
+
+    function spinner(btnId, on) {
+      const btn = document.getElementById(btnId);
+      if (!btn) return;
+      btn.disabled = on;
+      if (on) {
+        btn.dataset.orig = btn.innerHTML;
+        btn.innerHTML = '<span class="spinner"></span>Loading…';
+      } else if (btn.dataset.orig) {
+        btn.innerHTML = btn.dataset.orig;
+      }
+    }
+
+    async function apiGet(path, params = {}) {
+      const url = new URL(`${BASE}/${path}`);
+      Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+      const res = await fetch(url.toString());
+      if (!res.ok) throw new Error(`HTTP ${res.status} – ${path}`);
+      return res.json();
+    }
+
+    // ---------- Schedule ----------
+    async function loadSchedule() {
+      const date = document.getElementById('datePicker').value;
+      if (!date) return alert('Pick a date');
+      spinner('btnSchedule', true);
+      setStatus(`Fetching schedule for ${date}…`);
+      try {
+        const data = await apiGet('schedule', {
+          sportId: 1,
+          date,
+          hydrate: 'probablePitcher,team,venue'
+        });
+        const games = [];
+        (data.dates || []).forEach(d => {
+          (d.games || []).forEach(g => games.push(g));
+        });
+
+        document.getElementById('schedCount').textContent = `${games.length} games`;
+
+        if (!games.length) {
+          document.getElementById('scheduleBody').innerHTML = '<div class="empty">No games scheduled</div>';
+          setStatus(`No games on ${date}`, 'yellow');
+          return;
+        }
+
+        let html = `<table>
+          <thead><tr>
+            <th>Time (ET-ish)</th><th>Away</th><th>@</th><th>Home</th>
+            <th>Away SP</th><th>Home SP</th><th>Status</th><th>Venue</th>
+          </tr></thead><tbody>`;
+
+        games.forEach(g => {
+          const away = g.teams?.away || {};
+          const home = g.teams?.home || {};
+          const awayProb = away.probablePitcher?.fullName || '—';
+          const homeProb = home.probablePitcher?.fullName || '—';
+          const status = g.status?.detailedState || '—';
+          let badgeClass = 'scheduled';
+          if (status.toLowerCase().includes('progress') || status === 'Live') badgeClass = 'live';
+          if (status === 'Final') badgeClass = 'final';
+
+          const time = g.gameDate
+            ? new Date(g.gameDate).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : 'TBD';
+
+          html += `<tr>
+            <td>${time}</td>
+            <td>${away.team?.name || '—'}${away.score != null ? ` (${away.score})` : ''}</td>
+            <td>@</td>
+            <td>${home.team?.name || '—'}${home.score != null ? ` (${home.score})` : ''}</td>
+            <td class="prob">${awayProb}</td>
+            <td class="prob">${homeProb}</td>
+            <td><span class="badge ${badgeClass}">${status}</span></td>
+            <td>${g.venue?.name || '—'}</td>
+          </tr>`;
+        });
+        html += '</tbody></table>';
+        document.getElementById('scheduleBody').innerHTML = html;
+        setStatus(`Schedule loaded – ${games.length} games on ${date}`, 'green');
+      } catch (e) {
+        console.error(e);
+        setStatus(`Schedule error: ${e.message}`, 'red');
+        document.getElementById('scheduleBody').innerHTML = `<div class="empty">Error: ${e.message}</div>`;
+      } finally {
+        spinner('btnSchedule', false);
+      }
+    }
+
+    // ---------- Hitters ----------
+    async function loadHitters() {
+      spinner('btnHitters', true);
+      setStatus('Fetching season hitting leaders…');
+      try {
+        const data = await apiGet('stats', {
+          stats: 'season',
+          group: 'hitting',
+          season: 2026,
+          playerPool: 'qualified',
+          limit: 25,
+          sortStat: 'onBasePlusSlugging',
+          sportId: 1
+        });
+        const splits = data.stats?.[0]?.splits || [];
+        document.getElementById('hitCount').textContent = `${splits.length} players`;
+
+        if (!splits.length) {
+          document.getElementById('hittersBody').innerHTML = '<div class="empty">No data</div>';
+          return;
+        }
+
+        let html = `<table>
+          <thead><tr>
+            <th>#</th><th>Player</th><th>Team</th><th>AVG</th><th>OBP</th><th>SLG</th><th>OPS</th><th>HR</th><th>PA</th>
+          </tr></thead><tbody>`;
+
+        const labels = [];
+        const opsValues = [];
+
+        splits.forEach((s, i) => {
+          const st = s.stat || {};
+          const name = s.player?.fullName || '—';
+          const team = s.team?.name?.replace(/.* /, '') || s.team?.abbreviation || '—';
+          html += `<tr>
+            <td>${i + 1}</td>
+            <td>${name}</td>
+            <td>${team}</td>
+            <td>${st.avg || '—'}</td>
+            <td>${st.obp || '—'}</td>
+            <td>${st.slg || '—'}</td>
+            <td><strong>${st.ops || '—'}</strong></td>
+            <td>${st.homeRuns ?? '—'}</td>
+            <td>${st.plateAppearances ?? '—'}</td>
+          </tr>`;
+          if (i < 10) {
+            labels.push(name.split(' ').pop());
+            opsValues.push(parseFloat(st.ops) || 0);
+          }
+        });
+        html += '</tbody></table>';
+        document.getElementById('hittersBody').innerHTML = html;
+
+        // Chart
+        if (opsChart) opsChart.destroy();
+        opsChart = new Chart(document.getElementById('opsChart'), {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [{
+              label: 'OPS',
+              data: opsValues,
+              backgroundColor: 'rgba(59, 130, 246, 0.7)',
+              borderRadius: 4
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              y: {
+                beginAtZero: false,
+                min: 0.7,
+                ticks: { color: '#8b9bb4' },
+                grid: { color: 'rgba(30,42,66,0.8)' }
+              },
+              x: {
+                ticks: { color: '#8b9bb4' },
+                grid: { display: false }
+              }
+            }
+          }
+        });
+
+        setStatus(`Loaded ${splits.length} qualified hitters`, 'green');
+      } catch (e) {
+        console.error(e);
+        setStatus(`Hitters error: ${e.message}`, 'red');
+      } finally {
+        spinner('btnHitters', false);
+      }
+    }
+
+    // ---------- Pitchers ----------
+    async function loadPitchers() {
+      spinner('btnPitchers', true);
+      setStatus('Fetching season pitching leaders…');
+      try {
+        const data = await apiGet('stats', {
+          stats: 'season',
+          group: 'pitching',
+          season: 2026,
+          playerPool: 'qualified',
+          limit: 25,
+          sortStat: 'earnedRunAverage',
+          sportId: 1
+        });
+        const splits = (data.stats?.[0]?.splits || [])
+          .filter(s => (parseFloat(s.stat?.inningsPitched) || 0) >= 20)
+          .slice(0, 20);
+
+        document.getElementById('pitCount').textContent = `${splits.length} pitchers`;
+
+        if (!splits.length) {
+          document.getElementById('pitchersBody').innerHTML = '<div class="empty">No data</div>';
+          return;
+        }
+
+        let html = `<table>
+          <thead><tr>
+            <th>#</th><th>Player</th><th>Team</th><th>ERA</th><th>WHIP</th><th>IP</th><th>W-L</th><th>SO</th><th>BB</th>
+          </tr></thead><tbody>`;
+
+        splits.forEach((s, i) => {
+          const st = s.stat || {};
+          const name = s.player?.fullName || '—';
+          const team = s.team?.name?.replace(/.* /, '') || '—';
+          html += `<tr>
+            <td>${i + 1}</td>
+            <td>${name}</td>
+            <td>${team}</td>
+            <td><strong>${st.era || '—'}</strong></td>
+            <td>${st.whip || '—'}</td>
+            <td>${st.inningsPitched || '—'}</td>
+            <td>${st.wins ?? 0}-${st.losses ?? 0}</td>
+            <td>${st.strikeOuts ?? '—'}</td>
+            <td>${st.baseOnBalls ?? '—'}</td>
+          </tr>`;
+        });
+        html += '</tbody></table>';
+        document.getElementById('pitchersBody').innerHTML = html;
+        setStatus(`Loaded ${splits.length} qualified pitchers`, 'green');
+      } catch (e) {
+        console.error(e);
+        setStatus(`Pitchers error: ${e.message}`, 'red');
+      } finally {
+        spinner('btnPitchers', false);
+      }
+    }
+
+    // ---------- All ----------
+    async function loadAll() {
+      spinner('btnAll', true);
+      setStatus('Refreshing all data sources…');
+      try {
+        await loadSchedule();
+        await loadHitters();
+        await loadPitchers();
+        setStatus('All data refreshed successfully', 'green');
+      } catch (e) {
+        setStatus(`Partial failure: ${e.message}`, 'red');
+      } finally {
+        spinner('btnAll', false);
+      }
+    }
+
+    // Auto-load on open
+    window.addEventListener('DOMContentLoaded', () => {
+      loadAll();
+    });
+  </script>
+</body>
+</html>

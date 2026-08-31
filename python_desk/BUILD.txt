@@ -1,0 +1,35 @@
+Diamond Desk — Python desktop build
+===================================
+
+This folder is a complete first-five MLB research desk. It talks to the
+MLB Stats API, prices F5 moneylines / totals / player hits / HR / streaks,
+and opens in your browser. No extra Python packages are required to run it.
+
+Run without compiling
+---------------------
+  python diamond_desk.py
+
+That opens Diamond Desk in your default browser. Internet is required.
+
+Turn it into an executable (Windows)
+------------------------------------
+1. Install Python 3.10+ from python.org (tick "Add Python to PATH").
+2. Double-click build_exe.bat
+   or run:
+      py -m pip install pyinstaller
+      py -m PyInstaller --noconfirm diamond_desk.spec
+3. The app is dist\DiamondDesk.exe
+   Copy that one file anywhere. Double-click it. It opens the desk.
+
+Turn it into an executable (macOS / Linux)
+------------------------------------------
+  python3 -m pip install pyinstaller
+  python3 -m PyInstaller --noconfirm diamond_desk.spec
+  # binary: dist/DiamondDesk
+
+Notes
+-----
+- Fair decimal odds only. The "book" column is a synthetic 4.8% overround,
+  not a live sportsbook. Research, not betting advice.
+- First-five only. Ties after five innings are treated as a push.
+- The parlay ticket is stored in the browser on your machine.

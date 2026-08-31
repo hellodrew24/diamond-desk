@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Diamond Desk",
+      "hasCanvas": false,
+      "bodyTextLen": 5576,
+      "bodyTextHash": "b834f73d4a2a388db953d55732431d1bcdac1a8058d98de666ea73f5012e438a",
+      "bodyTextPrefix": "Diamond Desk F5 and full game · decimal odds Today Tomorrow Refr",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Diamond Desk",
+      "hasCanvas": false,
+      "bodyTextLen": 5576,
+      "bodyTextHash": "a7e5b795eeead60b27c019edc47be95c9bb3e1927ed654ef7be399c5875d933e",
+      "bodyTextPrefix": "Diamond Desk F5 and full game · decimal odds Today Tomorrow Refr",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-preview.json"
+}
